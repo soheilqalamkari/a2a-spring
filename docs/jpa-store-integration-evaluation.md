@@ -7,10 +7,10 @@ This note evaluates whether the official A2A Java SDK `1.5.1.Final`
 Spring Boot application without running a CDI container or depending on
 private SDK internals. It does not implement or advertise persistent storage.
 
-The storage behavior and compatibility requirements remain subject to review
-of the [task-store contract proposal](https://github.com/soheilqalamkari/a2a-spring/pull/49).
-Implementation starts only after that contract is reviewed and merged, as
-tracked by [issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50).
+The storage behavior and compatibility requirements are defined in the
+[task-store contract](task-store-contract.md), merged in PR #49. A Spring
+adapter remains a separate implementation task tracked by
+[issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50).
 
 ## Findings
 
@@ -43,7 +43,7 @@ The pinned SDK JPA store cannot be reused as-is in the Spring integration
 without CDI support. This finding does not rule out reuse of individual public
 SDK entity or serialization types, and does not establish that a Spring-owned
 store should duplicate the full implementation. Those choices need to be
-checked against the reviewed task-store contract and coordinated before
+checked against the merged task-store contract and coordinated before
 implementation.
 
 The next design decision is to compare the smallest maintainable options:
