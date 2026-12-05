@@ -44,7 +44,8 @@ implementation.
   not provided.
 - Task data uses the SDK's in-memory defaults unless an application replaces
   the store interfaces. Data does not persist across restarts by default.
-- The starter does not provide authentication, authorization configuration,
-  or outbound HTTP push delivery.
+- The released web starter does not provide authentication, authorization
+  configuration, metrics, or outbound HTTP push delivery. Optional security
+  and observability starters are under development for 0.3.0.
 - TCK skips and not-tested requirements remain; see the linked report before
   making claims about any individual capability.

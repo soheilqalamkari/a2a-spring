@@ -8,6 +8,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import org.a2aproject.sdk.jsonrpc.common.wrappers.SendStreamingMessageResponse;
 import org.a2aproject.sdk.spec.Message;
@@ -124,7 +126,9 @@ class SseStreamSubscriberTest {
     @Test
     void normalPublisherCompletionDoesNotCancelFinishedSubscription() {
         RecordingEmitter emitter = new RecordingEmitter();
-        SseStreamSubscriber subscriber = new SseStreamSubscriber(emitter);
+        List<String> outcomes = new ArrayList<>();
+        List<SendStreamingMessageResponse> observed = new ArrayList<>();
+        SseStreamSubscriber subscriber = new SseStreamSubscriber(emitter, observed::add, outcomes::add);
         RecordingSubscription subscription = new RecordingSubscription();
         subscriber.onSubscribe(subscription);
 
@@ -133,6 +137,24 @@ class SseStreamSubscriberTest {
 
         assertThat(subscription.cancelCalls).isZero();
         assertThat(emitter.completeCalls).isEqualTo(1);
+        assertThat(outcomes).containsExactly("success");
+        assertThat(observed).hasSize(0);
+    }
+
+    @Test
+    void observesEventsAndReportsTimeoutOnce() {
+        RecordingEmitter emitter = new RecordingEmitter();
+        List<String> outcomes = new ArrayList<>();
+        List<SendStreamingMessageResponse> observed = new ArrayList<>();
+        SseStreamSubscriber subscriber = new SseStreamSubscriber(emitter, observed::add, outcomes::add);
+        subscriber.onSubscribe(new RecordingSubscription());
+
+        subscriber.onNext(streamingResponse());
+        emitter.timeout();
+        emitter.error(new IOException("late error"));
+
+        assertThat(observed).hasSize(1);
+        assertThat(outcomes).containsExactly("timeout");
     }
 
     @Test
