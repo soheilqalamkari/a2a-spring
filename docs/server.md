@@ -102,10 +102,8 @@ During shutdown, the embedded server stops accepting new requests and allows
 existing requests time to complete. A long-lived SSE response may therefore
 remain open until it ends or the configured shutdown timeout expires. Ending
 an SSE response is a transport lifecycle event; it does not cancel the A2A
-task. Stream-subscription cleanup is tracked separately in
-[issue #52](https://github.com/soheilqalamkari/a2a-spring/issues/52) and its
-pull request, and becomes available when that change is included in the
-application's version. A client can reconnect using task resubscription while
+task. Stream-subscription cleanup is included in the Spring 0.3.0 development
+line. A client can reconnect using task resubscription while
 the task is still available. With the default in-memory task store, process
 termination loses task state, and a task that was active before shutdown does
 not resume after restart. Persisting task records alone would not persist
@@ -119,7 +117,9 @@ configure it separately if its endpoints are needed. Keep TLS at the
 application server or a trusted edge as described above, and protect the
 application-to-edge hop.
 
-WebFlux, HTTP+JSON, gRPC, Spring Security, persistent storage, and observability
-are outside the currently supported scope. Push delivery can be enabled by an
+WebFlux, HTTP+JSON, and gRPC are outside the currently supported scope. The
+optional Spring Security adapter, persistent storage implementation, and
+observability starter are separate 0.3.0 development work; they are not part
+of the published 0.2.0 artifacts. Push delivery can be enabled by an
 application-supplied sender; the starter itself has no outbound HTTP
 implementation.
