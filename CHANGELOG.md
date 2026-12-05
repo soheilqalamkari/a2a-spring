@@ -6,6 +6,13 @@
   JSON-RPC request, terminal task outcome, and SSE lifecycle metrics.
 - Keep instrumentation out of the base web starter unless the optional
   observability starter is added.
+- Add an optional Spring Security adapter for mapping authenticated request
+  principals into the SDK context.
+- Wire an application-provided `TaskAuthorizationProvider` into the SDK
+  request handler and fail startup when task authorization is required but
+  no provider is configured.
+- Keep endpoint security rules and Agent Card security declarations
+  application-owned.
 
 ## 0.2.0 — Conformance
 

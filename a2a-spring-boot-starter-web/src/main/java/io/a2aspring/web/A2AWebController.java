@@ -84,53 +84,26 @@ public class A2AWebController {
             A2AWebMetricsRecorder.StreamObservation streamObservation = requestObservation == null
                     ? null : requestObservation.startStream();
             complete(requestObservation, "streaming");
-            java.util.concurrent.atomic.AtomicReference<String> streamOutcome =
-                    new java.util.concurrent.atomic.AtomicReference<>("success");
-            java.util.concurrent.atomic.AtomicBoolean streamFinished = new java.util.concurrent.atomic.AtomicBoolean();
-            Runnable finishStream = () -> {
-                if (streamObservation != null && streamFinished.compareAndSet(false, true)) {
-                    streamObservation.complete(streamOutcome.get());
+            try {
+                publisher.subscribe(new SseStreamSubscriber(emitter,
+                        response -> {
+                            try {
+                                recordTaskOutcome(JsonUtil.toJson(response));
+                            } catch (Exception ignored) {
+                                // Metrics must not change transport behavior if serialization fails.
+                            }
+                        },
+                        outcome -> {
+                            if (streamObservation != null) {
+                                streamObservation.complete(outcome);
+                            }
+                        }));
+            } catch (RuntimeException exception) {
+                if (streamObservation != null) {
+                    streamObservation.complete("error");
                 }
-            };
-            emitter.onCompletion(finishStream);
-            emitter.onTimeout(() -> {
-                streamOutcome.set("timeout");
-                finishStream.run();
-            });
-            emitter.onError(error -> {
-                streamOutcome.set("error");
-                finishStream.run();
-            });
-            publisher.subscribe(new java.util.concurrent.Flow.Subscriber<>() {
-                @Override
-                public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) {
-                    subscription.request(Long.MAX_VALUE);
-                }
-
-                @Override
-                public void onNext(org.a2aproject.sdk.jsonrpc.common.wrappers.SendStreamingMessageResponse response) {
-                    try {
-                        recordTaskOutcome(JsonUtil.toJson(response));
-                        emitter.send("data: " + JsonUtil.toJson(response) + "\n\n", MediaType.TEXT_PLAIN);
-                    } catch (Exception exception) {
-                        streamOutcome.set("error");
-                        finishStream.run();
-                        emitter.completeWithError(exception);
-                    }
-                }
-
-                @Override
-                public void onError(Throwable throwable) {
-                    streamOutcome.set("error");
-                    finishStream.run();
-                    emitter.completeWithError(throwable);
-                }
-
-                @Override
-                public void onComplete() {
-                    emitter.complete();
-                }
-            });
+                throw exception;
+            }
             return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(emitter);
         } catch (org.a2aproject.sdk.spec.A2AError exception) {
             complete(requestObservation, "protocol_error");
