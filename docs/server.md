@@ -15,17 +15,6 @@ official A2A Java SDK server request handler.
 Unsupported methods return a JSON-RPC method-not-found error with code
 `-32601`.
 
-Each SSE connection owns an SDK event-stream subscription. If the HTTP response
-ends because the client disconnects or the response times out, the adapter
-cancels that subscription. This closes that client's stream; it does not
-cancel the A2A task. A client may resubscribe to a task that is still available
-by calling `tasks/resubscribe`. The default in-memory task store does not
-preserve tasks across process restarts. A servlet container may detect a client
-disconnect only on the next response write or when its asynchronous request
-timeout expires. Configure `spring.mvc.async.request-timeout` if the application
-needs a bound on idle stream lifetime; an expired stream can be reconnected
-through task resubscription while the task remains available.
-
 The starter uses the official SDK's in-memory task store, queue manager, and
 push-configuration store by default. Each is exposed through the SDK contract
 (`TaskStore`, `QueueManager`, `PushNotificationConfigStore`, and related
@@ -43,13 +32,9 @@ applications are responsible for configuring that sender.
 
 Incoming servlet requests are converted to the SDK's `ServerCallContext` by a
 dedicated `ServerCallContextFactory`. The default factory always provides a
-non-null SDK `User`: unauthenticated requests use the SDK's
-`UnauthenticatedUser.INSTANCE`, while a servlet principal is mapped to an
-authenticated user. Applications can replace
+non-null SDK `User`: unauthenticated requests use the `anonymous` user, while a
+servlet principal is mapped to an authenticated user. Applications can replace
 the factory when their authentication or tenant model needs richer context.
-When the optional `a2a-spring-boot-starter-security` module is present, its
-resolver recognizes authenticated Spring Security principals and maps them
-through `SpringSecurityUserMapper`. See [Security integration](security.md).
 
 ## HTTPS and production deployments
 
@@ -89,8 +74,52 @@ The TCK cannot establish the TLS configuration of every production deployment.
 TCK pass. See [TCK evidence](tck.md) for the exact status and
 [release requirements](release-roadmap.md) for the conformance gate.
 
-WebFlux, HTTP+JSON, and gRPC are outside the currently supported scope.
-Spring Security support is being developed for 0.3.0 and is not included in
-the published 0.2.0 artifacts. Persistent storage and observability are also
-planned for 0.3.0. Push delivery can be enabled by an application-supplied
-sender; the starter itself has no outbound HTTP implementation.
+## Graceful shutdown and deployment operations
+
+Spring Boot 3.5 supports graceful shutdown for the embedded servlet server.
+Configure a finite shutdown phase timeout so in-flight HTTP requests have a
+bounded opportunity to finish while the server stops accepting new requests:
+
+```yaml
+server:
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+```
+
+Spring Boot 3.5 enables graceful shutdown by default, but setting
+`server.shutdown: graceful` explicitly makes the deployment intent clear. The
+timeout applies to a Spring lifecycle phase; it is not a promise that every
+request or stream will finish. Align the platform's termination grace period
+to exceed the application timeout and leave time for process cleanup. Send a
+normal termination signal such as `SIGTERM`; abrupt termination and IDE stop
+buttons may bypass the graceful path. See the Spring Boot 3.5
+[graceful-shutdown reference](https://docs.spring.io/spring-boot/3.5/reference/web/graceful-shutdown.html).
+
+During shutdown, the embedded server stops accepting new requests and allows
+existing requests time to complete. A long-lived SSE response may therefore
+remain open until it ends or the configured shutdown timeout expires. Ending
+an SSE response is a transport lifecycle event; it does not cancel the A2A
+task. Stream-subscription cleanup is included in the Spring 0.3.0 development
+line. A client can reconnect using task resubscription while
+the task is still available. With the default in-memory task store, process
+termination loses task state, and a task that was active before shutdown does
+not resume after restart. Persisting task records alone would not persist
+execution, queues, events, or live streams.
+
+For deployments behind an orchestrator or load balancer, stop routing new
+traffic before terminating the process when the platform supports that
+sequence. Configure readiness and health checks in the application or
+deployment. Actuator is not a dependency of the base web starter; add and
+configure it separately if its endpoints are needed. Keep TLS at the
+application server or a trusted edge as described above, and protect the
+application-to-edge hop.
+
+WebFlux, HTTP+JSON, and gRPC are outside the currently supported scope. The
+optional Spring Security adapter, persistent storage implementation, and
+observability starter are separate 0.3.0 development work; they are not part
+of the published 0.2.0 artifacts. Push delivery can be enabled by an
+application-supplied sender; the starter itself has no outbound HTTP
+implementation.
