@@ -112,7 +112,8 @@ than treated as one implementation backlog:
 - Add a persistent task-store adapter only after documenting its lifecycle
   and compatibility contract in [task-store-contract.md](task-store-contract.md)
   ([issue #48](https://github.com/soheilqalamkari/a2a-spring/issues/48)). Keep
-  in-memory storage as the default.
+  in-memory storage as the default. The pinned SDK JPA extra assessment is in
+  [the JPA integration evaluation](jpa-store-integration-evaluation.md).
 - Document authentication, storage replacement, graceful shutdown, and
   supported deployment configurations, including production TLS termination
   and the conditional authentication/authorization test scope above.
