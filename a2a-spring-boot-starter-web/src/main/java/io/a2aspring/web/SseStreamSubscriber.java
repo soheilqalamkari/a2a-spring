@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.a2aproject.sdk.jsonrpc.common.json.JsonUtil;
 import org.a2aproject.sdk.jsonrpc.common.wrappers.SendStreamingMessageResponse;
 import org.springframework.http.MediaType;
@@ -15,12 +16,22 @@ final class SseStreamSubscriber implements Flow.Subscriber<SendStreamingMessageR
     private final AtomicReference<Flow.Subscription> subscription = new AtomicReference<>();
     private final AtomicBoolean terminated = new AtomicBoolean();
     private final AtomicBoolean cancellationSent = new AtomicBoolean();
+    private final Consumer<SendStreamingMessageResponse> responseObserver;
+    private final Consumer<String> completionObserver;
 
     SseStreamSubscriber(ResponseBodyEmitter emitter) {
+        this(emitter, ignored -> {}, ignored -> {});
+    }
+
+    SseStreamSubscriber(ResponseBodyEmitter emitter,
+                        Consumer<SendStreamingMessageResponse> responseObserver,
+                        Consumer<String> completionObserver) {
         this.emitter = Objects.requireNonNull(emitter, "emitter");
-        emitter.onCompletion(this::cancelIfActive);
-        emitter.onTimeout(this::cancelIfActive);
-        emitter.onError(error -> cancelIfActive());
+        this.responseObserver = Objects.requireNonNull(responseObserver, "responseObserver");
+        this.completionObserver = Objects.requireNonNull(completionObserver, "completionObserver");
+        emitter.onCompletion(() -> terminate("success", true));
+        emitter.onTimeout(() -> terminate("timeout", true));
+        emitter.onError(error -> terminate("error", true));
     }
 
     @Override
@@ -46,34 +57,42 @@ final class SseStreamSubscriber implements Flow.Subscriber<SendStreamingMessageR
             return;
         }
         try {
+            responseObserver.accept(response);
             emitter.send("data: " + JsonUtil.toJson(response) + "\n\n", MediaType.TEXT_PLAIN);
         } catch (Exception exception) {
-            cancelIfActive();
+            terminate("error", true);
             emitter.completeWithError(exception);
         }
     }
 
     @Override
     public void onError(Throwable throwable) {
-        if (terminated.compareAndSet(false, true)) {
+        if (terminate("error", false)) {
             emitter.completeWithError(throwable);
         }
     }
 
     @Override
     public void onComplete() {
-        if (terminated.compareAndSet(false, true)) {
+        if (terminate("success", false)) {
             emitter.complete();
         }
     }
 
-    private void cancelIfActive() {
+    private boolean terminate(String outcome, boolean cancel) {
         if (terminated.compareAndSet(false, true)) {
             Flow.Subscription current = subscription.get();
-            if (current != null) {
+            if (cancel && current != null) {
                 cancelSubscription(current);
             }
+            try {
+                completionObserver.accept(outcome);
+            } catch (RuntimeException ignored) {
+                // Observation must not change the stream lifecycle.
+            }
+            return true;
         }
+        return false;
     }
 
     private void cancelSubscription(Flow.Subscription current) {
