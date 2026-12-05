@@ -16,7 +16,7 @@ The integration is listed in the A2A Java SDK ecosystem. Release [`0.2.0`](https
 - `a2a-spring-boot-starter-web` with Spring MVC JSON-RPC hosting;
 - `a2a-spring-boot-starter-security`, an optional adapter in development for
   the 0.3.0 milestone (not included by the web starter);
-- a runnable `samples/hello-world` application.
+- runnable `samples/hello-world` and `samples/tutorial-help-desk` applications.
 
 The web starter supports Spring MVC with JSON-RPC at `POST /a2a`, Agent
 Card discovery at `GET /.well-known/agent-card.json`, and SSE for streaming
@@ -33,6 +33,7 @@ requirements.
 
 Documentation:
 
+- [Tutorial: build a help desk agent with A2A Spring 0.2.0](docs/tutorials/spring-boot-a2a-020.md)
 - [Getting started](docs/getting-started.md)
 - [Configuration](docs/configuration.md)
 - [Security integration](docs/security.md)
