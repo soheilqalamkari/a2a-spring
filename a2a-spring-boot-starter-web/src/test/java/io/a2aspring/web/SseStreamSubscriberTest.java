@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.util.concurrent.Flow;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.a2aproject.sdk.jsonrpc.common.wrappers.SendStreamingMessageResponse;
 import org.a2aproject.sdk.spec.Message;
@@ -64,6 +68,42 @@ class SseStreamSubscriberTest {
 
         assertThat(subscription.cancelCalls).isEqualTo(1);
         assertThat(subscription.requested).isFalse();
+    }
+
+    @Test
+    void concurrentResponseCompletionAndSubscriptionCancelOnlyOnce() throws Exception {
+        for (int attempt = 0; attempt < 25; attempt++) {
+            RecordingEmitter emitter = new RecordingEmitter();
+            SseStreamSubscriber subscriber = new SseStreamSubscriber(emitter);
+            RecordingSubscription subscription = new RecordingSubscription();
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+
+            try {
+                var completion = executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    emitter.completeResponse();
+                    return null;
+                });
+                var subscriptionSetup = executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    subscriber.onSubscribe(subscription);
+                    return null;
+                });
+
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                completion.get(5, TimeUnit.SECONDS);
+                subscriptionSetup.get(5, TimeUnit.SECONDS);
+
+                assertThat(subscription.cancelCalls).isEqualTo(1);
+            } finally {
+                executor.shutdownNow();
+            }
+        }
     }
 
     @Test
