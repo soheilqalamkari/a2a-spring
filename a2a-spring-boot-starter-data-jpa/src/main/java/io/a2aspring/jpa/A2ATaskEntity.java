@@ -13,6 +13,7 @@ import java.time.Instant;
         @Index(name = "idx_a2a_spring_task_page", columnList = "page_timestamp DESC, task_id ASC"),
         @Index(name = "idx_a2a_spring_task_context_page", columnList = "context_id, page_timestamp DESC, task_id ASC"),
         @Index(name = "idx_a2a_spring_task_state_page", columnList = "task_state, page_timestamp DESC, task_id ASC"),
+        @Index(name = "idx_a2a_spring_task_finalized", columnList = "task_state, finalized_at"),
         @Index(name = "idx_a2a_spring_task_status_filter", columnList = "status_epoch_second, status_nanosecond")
 })
 public class A2ATaskEntity {

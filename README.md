@@ -36,8 +36,9 @@ The 0.3.0 development line adds the optional
 `a2a-spring-boot-starter-data-jpa` task-store module. It is separate from the
 web starter, leaves the in-memory default unchanged, and writes only to an
 application-migrated `a2a_spring_task` table. Hibernate schema handling must
-be explicitly set to `none` or `validate`; the adapter does not create, alter,
-or drop tables. This development module is not included in the published
+be explicitly set to `none` or `validate`; unsafe settings are rejected before
+JPA initializes, and the adapter does not create, alter, or drop tables. This
+development module is not included in the published
 0.2.0 artifacts. See the [JPA task-store guide](docs/jpa-task-store.md) for
 database coverage and durability limits.
 

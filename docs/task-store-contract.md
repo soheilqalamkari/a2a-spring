@@ -81,9 +81,15 @@ cross-tenant access paths.
 `TaskStateProvider` exposes two different checks:
 
 - `isTaskActive` includes tasks that are not final and tasks finalized within
-  the SDK's configured queue grace period.
+  the SDK-compatible replication grace period (15 seconds by default,
+  configurable through `a2a.replication.grace-period-seconds`).
 - `isTaskFinalized` reports a final task immediately and ignores that grace
   period.
+
+The JPA adapter indexes task state and finalization time and answers these
+checks from scalar columns without deserializing the full task snapshot. It
+records finalization time on the first persisted final snapshot and preserves
+that instant on later saves, matching the SDK JPA store behavior.
 
 The adapter must keep these checks consistent with its persisted task status
 and the grace-period behavior used by the SDK queue manager. A missing task is

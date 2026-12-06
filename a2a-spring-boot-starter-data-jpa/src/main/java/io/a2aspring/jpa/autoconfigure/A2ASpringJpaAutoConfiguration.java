@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.core.env.Environment;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @AutoConfiguration(beforeName = "io.a2aspring.web.A2AWebAutoConfiguration")
@@ -19,36 +20,22 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix = "a2a.task-store.jpa", name = "enabled", havingValue = "true")
 public class A2ASpringJpaAutoConfiguration {
     @Bean
+    static BeanFactoryPostProcessor a2aJpaSchemaSafetyBeanFactoryPostProcessor(Environment environment) {
+        return new A2ASpringJpaSchemaSafetyBeanFactoryPostProcessor(environment);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(TaskStore.class)
     SpringJpaTaskStore a2aJpaTaskStore(EntityManager entityManager,
                                         PlatformTransactionManager transactionManager,
                                         Environment environment) {
-        requireNonDestructiveSchemaMode(environment);
-        return new SpringJpaTaskStore(entityManager, transactionManager);
+        A2ASpringJpaSchemaSafety.validate(environment);
+        long gracePeriodSeconds = environment.getProperty("a2a.replication.grace-period-seconds", Long.class,
+                SpringJpaTaskStore.DEFAULT_REPLICATION_GRACE_PERIOD_SECONDS);
+        if (gracePeriodSeconds < 0) {
+            throw new IllegalStateException("a2a.replication.grace-period-seconds must not be negative");
+        }
+        return new SpringJpaTaskStore(entityManager, transactionManager, gracePeriodSeconds);
     }
 
-    private static void requireNonDestructiveSchemaMode(Environment environment) {
-        String ddlAuto = environment.getProperty("spring.jpa.hibernate.ddl-auto");
-        if (ddlAuto == null || !(ddlAuto.equalsIgnoreCase("none") || ddlAuto.equalsIgnoreCase("validate"))) {
-            throw new IllegalStateException("a2a.task-store.jpa.enabled=true requires an explicit "
-                    + "spring.jpa.hibernate.ddl-auto=none or validate. The adapter never creates, updates, "
-                    + "or drops application database schema.");
-        }
-        if (environment.getProperty("spring.jpa.generate-ddl", Boolean.class, false)) {
-            throw new IllegalStateException("a2a.task-store.jpa.enabled=true requires "
-                    + "spring.jpa.generate-ddl=false; the adapter never generates database schema");
-        }
-        for (String property : new String[]{"hibernate.hbm2ddl.auto",
-                "spring.jpa.properties.hibernate.hbm2ddl.auto",
-                "jakarta.persistence.schema-generation.database.action",
-                "spring.jpa.properties.jakarta.persistence.schema-generation.database.action",
-                "javax.persistence.schema-generation.database.action",
-                "spring.jpa.properties.javax.persistence.schema-generation.database.action"}) {
-            String value = environment.getProperty(property);
-            if (value != null && !value.equalsIgnoreCase("none") && !value.equalsIgnoreCase("validate")) {
-                throw new IllegalStateException("a2a.task-store.jpa.enabled=true forbids destructive schema "
-                        + "generation property " + property + "=" + value);
-            }
-        }
-    }
 }

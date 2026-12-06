@@ -15,6 +15,8 @@ CREATE INDEX idx_a2a_spring_task_context_page
     ON a2a_spring_task (context_id, page_timestamp DESC, task_id ASC);
 CREATE INDEX idx_a2a_spring_task_state_page
     ON a2a_spring_task (task_state, page_timestamp DESC, task_id ASC);
+CREATE INDEX idx_a2a_spring_task_finalized
+    ON a2a_spring_task (task_state, finalized_at);
 CREATE TABLE application_record (
     id BIGINT PRIMARY KEY,
     marker VARCHAR(80) NOT NULL

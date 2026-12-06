@@ -5,12 +5,13 @@
 This note evaluates whether the official A2A Java SDK `1.5.1.Final`
 `JpaDatabaseTaskStore` can be used as the persistence implementation in a
 Spring Boot application without running a CDI container or depending on
-private SDK internals. It does not implement or advertise persistent storage.
+private SDK internals. This document records the implementation choice for
+the optional adapter in the 0.3.0 development line.
 
 The storage behavior and compatibility requirements are defined in the
-[task-store contract](task-store-contract.md), merged in PR #49. A Spring
-adapter remains a separate implementation task tracked by
-[issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50).
+[task-store contract](task-store-contract.md), merged in PR #49. The
+implementation is tracked by [issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50)
+and submitted in [PR #58](https://github.com/soheilqalamkari/a2a-spring/pull/58).
 
 ## Findings
 
@@ -39,28 +40,23 @@ Spring-native drop-in.
 
 ## Outcome
 
-The pinned SDK JPA store cannot be reused as-is in the Spring integration
-without CDI support. This finding does not rule out reuse of individual public
-SDK entity or serialization types, and does not establish that a Spring-owned
-store should duplicate the full implementation. Those choices need to be
-checked against the merged task-store contract and coordinated before
-implementation.
+The SDK JPA extra cannot be reused as-is without CDI support. The chosen
+integration is a separate Spring-managed adapter implementing the public
+`TaskStore` and `TaskStateProvider` interfaces. It uses Spring transactions,
+the SDK's public `JsonUtil` for task serialization, and JPA entities local to
+this optional module. It does not import CDI APIs or SDK-private persistence
+internals. Database queries and indexed denormalized columns implement the
+adapter's filtering and pagination; authorization uses the SDK's default
+bounded `listAuthorized` fallback.
 
-The next design decision is to compare the smallest maintainable options:
-
-1. Ask the SDK to expose a container-neutral persistence core or supported
-   Spring integration point, if that avoids duplicating protocol-facing store
-   behavior.
-2. If no suitable SDK integration point exists, implement a separate
-   Spring-managed adapter against the public `TaskStore` and
-   `TaskStateProvider` contracts, using Spring transactions and preserving
-   the reviewed lifecycle, authorization, concurrency, and event guarantees.
-
-Any adapter remains optional and separate from the web starter. In-memory
-storage remains the default. Schema migration, task serialization upgrades,
-restart behavior, and the boundary between persisted task records and
-non-persisted queues, event-bus state, and SSE connections must be explicit
-before storage is advertised.
+The adapter remains optional and separate from the web starter; in-memory
+storage remains the default. Application-owned migrations are required, and
+startup rejects unsafe Hibernate schema settings before JPA initialization.
+The JPA guide documents serialization upgrade responsibility, restart
+behavior, retention/backup ownership, and the boundary between persisted task
+records and non-persisted queues, event-bus state, push delivery, and SSE
+connections. The adapter is not released until the linked PR is reviewed and
+merged.
 
 ## References
 

@@ -1,6 +1,7 @@
 package io.a2aspring.jpa;
 
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -25,14 +26,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Spring-managed JPA implementation of the official SDK task-store contracts. */
 public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
     private static final int LOCK_COUNT = 256;
+    public static final long DEFAULT_REPLICATION_GRACE_PERIOD_SECONDS = 15;
     private static final Instant NULL_STATUS_SORT_TIMESTAMP = Instant.parse("0001-01-01T00:00:00Z");
 
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
+    private final long replicationGracePeriodSeconds;
     private final ReentrantLock[] taskLocks = new ReentrantLock[LOCK_COUNT];
 
     public SpringJpaTaskStore(EntityManager entityManager, PlatformTransactionManager transactionManager) {
+        this(entityManager, transactionManager, DEFAULT_REPLICATION_GRACE_PERIOD_SECONDS);
+    }
+
+    public SpringJpaTaskStore(EntityManager entityManager, PlatformTransactionManager transactionManager,
+                              long replicationGracePeriodSeconds) {
+        if (replicationGracePeriodSeconds < 0) {
+            throw new IllegalArgumentException("Replication grace period must not be negative");
+        }
         this.entityManager = entityManager;
+        this.replicationGracePeriodSeconds = replicationGracePeriodSeconds;
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         for (int i = 0; i < taskLocks.length; i++) {
@@ -54,11 +66,12 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
                     if (entity == null) {
                         entity = new A2ATaskEntity(task.id(), task.contextId(), stateName(task),
                                 statusEpochSecond(task), statusNanosecond(task), pageTimestamp(task),
-                                finalizedAt(task), serialize(task));
+                                finalizedAt(task, null), serialize(task));
                         entityManager.persist(entity);
                     } else {
                         entity.replace(task.contextId(), stateName(task), statusEpochSecond(task),
-                                statusNanosecond(task), pageTimestamp(task), finalizedAt(task), serialize(task));
+                                statusNanosecond(task), pageTimestamp(task), finalizedAt(task, entity.getFinalizedAt()),
+                                serialize(task));
                     }
                     entityManager.flush();
                 } catch (RuntimeException ex) {
@@ -96,7 +109,7 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         lock.lock();
         try {
             transactions.executeWithoutResult(status -> {
-                int count = entityManager.createQuery("delete from A2ATaskEntity t where t.taskId = :id")
+                entityManager.createQuery("delete from A2ATaskEntity t where t.taskId = :id")
                         .setParameter("id", taskId).executeUpdate();
             });
         } catch (RuntimeException ex) {
@@ -173,17 +186,38 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
 
     @Override
     public boolean isTaskActive(String taskId) {
-        Task task = get(taskId);
-        if (task == null) return false;
-        TaskState state = task.status() == null ? null : task.status().state();
-        return state == null || !state.isFinal();
+        if (taskId == null) return false;
+        try {
+            return Boolean.TRUE.equals(transactions.execute(status -> {
+                List<Object[]> rows = entityManager.createQuery(
+                                "select t.taskState, t.finalizedAt from A2ATaskEntity t where t.taskId = :id",
+                                Object[].class)
+                        .setParameter("id", taskId).getResultList();
+                if (rows.isEmpty()) return false;
+                String state = (String) rows.get(0)[0];
+                if (state == null || !TaskState.valueOf(state).isFinal()) return true;
+                Instant finalizedAt = (Instant) rows.get(0)[1];
+                return finalizedAt != null
+                        && Instant.now().isBefore(finalizedAt.plus(Duration.ofSeconds(replicationGracePeriodSeconds)));
+            }));
+        } catch (RuntimeException ex) {
+            throw storageFailure("check active state for", taskId, ex);
+        }
     }
 
     @Override
     public boolean isTaskFinalized(String taskId) {
-        Task task = get(taskId);
-        return task != null && task.status() != null && task.status().state() != null
-                && task.status().state().isFinal();
+        if (taskId == null) return false;
+        try {
+            return Boolean.TRUE.equals(transactions.execute(status -> {
+                List<String> states = entityManager.createQuery(
+                                "select t.taskState from A2ATaskEntity t where t.taskId = :id", String.class)
+                        .setParameter("id", taskId).getResultList();
+                return !states.isEmpty() && states.get(0) != null && TaskState.valueOf(states.get(0)).isFinal();
+            }));
+        } catch (RuntimeException ex) {
+            throw storageFailure("check finalized state for", taskId, ex);
+        }
     }
 
     private String serialize(Task task) {
@@ -228,9 +262,11 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         return timestamp == null ? null : timestamp.getNano();
     }
 
-    private static Instant finalizedAt(Task task) {
+    private static Instant finalizedAt(Task task, Instant existingFinalizedAt) {
+        if (existingFinalizedAt != null) return existingFinalizedAt;
         TaskStatus s = task.status();
-        return s != null && s.state() != null && s.state().isFinal() ? statusTimestamp(task) : null;
+        if (s == null || s.state() == null || !s.state().isFinal()) return null;
+        return Instant.now();
     }
 
     private static Task transform(Task task, int historyLength, boolean includeArtifacts) {

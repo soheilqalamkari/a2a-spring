@@ -3,6 +3,9 @@ package io.a2aspring.jpa;
 import jakarta.persistence.EntityManager;
 import org.a2aproject.sdk.server.tasks.TaskStoreException;
 import org.a2aproject.sdk.server.tasks.TaskStore;
+import org.a2aproject.sdk.server.ServerCallContext;
+import org.a2aproject.sdk.server.auth.TaskAuthorizationProvider;
+import org.a2aproject.sdk.server.auth.TaskOperation;
 import org.a2aproject.sdk.spec.Task;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TaskStatus;
@@ -17,8 +20,10 @@ import io.a2aspring.web.A2ASpringAbstractServerTest;
 import java.time.OffsetDateTime;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -75,6 +80,83 @@ class A2ASpringJpaServerContractTest extends A2ASpringAbstractServerTest {
         assertFalse(stateProvider.isTaskActive("missing-task"));
         assertFalse(stateProvider.isTaskFinalized("missing-task"));
         taskStore.delete(task.id());
+    }
+
+    @Test
+    void keepsRecentlyFinalizedTasksActiveDuringTheReplicationGracePeriod() {
+        Task task = Task.builder().id("jpa-finalized-grace").contextId("context-finalized-grace")
+                .status(new TaskStatus(TaskState.TASK_STATE_COMPLETED, null, OffsetDateTime.now())).build();
+        taskStore.save(task, false);
+
+        var stateProvider = (org.a2aproject.sdk.server.tasks.TaskStateProvider) taskStore;
+        assertTrue(stateProvider.isTaskActive(task.id()));
+        assertTrue(stateProvider.isTaskFinalized(task.id()));
+
+        Instant firstFinalizedAt = jdbcTemplate.queryForObject(
+                "select finalized_at from a2a_spring_task where task_id = ?", Instant.class, task.id());
+        Task repeatedFinalSnapshot = Task.builder(task).metadata(Map.of("repeat", true)).build();
+        taskStore.save(repeatedFinalSnapshot, true);
+        assertEquals(firstFinalizedAt, jdbcTemplate.queryForObject(
+                "select finalized_at from a2a_spring_task where task_id = ?", Instant.class, task.id()));
+
+        jdbcTemplate.update("update a2a_spring_task set finalized_at = ? where task_id = ?",
+                Timestamp.from(Instant.now().minusSeconds(16)), task.id());
+        assertFalse(stateProvider.isTaskActive(task.id()));
+        assertTrue(stateProvider.isTaskFinalized(task.id()));
+
+        SpringJpaTaskStore zeroGraceStore = new SpringJpaTaskStore(entityManager, transactionManager, 0);
+        assertFalse(zeroGraceStore.isTaskActive(task.id()));
+        taskStore.delete(task.id());
+    }
+
+    @Test
+    void rejectsNegativeReplicationGracePeriods() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SpringJpaTaskStore(entityManager, transactionManager, -1));
+    }
+
+    @Test
+    void filtersAuthorizedTasksBeforePaginationAndCountsTheFullAuthorizedSet() {
+        List<Task> tasks = List.of(
+                testTask("jpa-auth-hidden", "context-auth"),
+                testTask("jpa-auth-visible-1", "context-auth"),
+                testTask("jpa-auth-visible-2", "context-auth"));
+        tasks.forEach(task -> taskStore.save(task, false));
+        TaskAuthorizationProvider provider = new TaskAuthorizationProvider() {
+            @Override
+            public boolean checkRead(ServerCallContext context, String taskId, TaskOperation operation) {
+                return taskId.startsWith("jpa-auth-visible-");
+            }
+
+            @Override public boolean checkWrite(ServerCallContext context, String taskId, TaskOperation operation) { return true; }
+            @Override public boolean checkCreate(ServerCallContext context, TaskOperation operation) { return true; }
+            @Override public boolean isTaskRecorded(String taskId) { return true; }
+            @Override public void recordOwnership(ServerCallContext context, String taskId, TaskOperation operation) { }
+        };
+        ServerCallContext context = new ServerCallContext(null, Map.of(), Set.of());
+
+        try {
+            var first = taskStore.listAuthorized(ListTasksParams.builder()
+                    .contextId("context-auth").pageSize(1).build(), context, provider);
+            assertEquals(2, first.totalSize());
+            assertEquals(1, first.pageSize());
+            assertTrue(first.tasks().get(0).id().startsWith("jpa-auth-visible-"));
+            assertNotNull(first.nextPageToken());
+
+            var second = taskStore.listAuthorized(ListTasksParams.builder()
+                    .contextId("context-auth").pageSize(1).pageToken(first.nextPageToken()).build(), context, provider);
+            assertEquals(2, second.totalSize());
+            assertEquals(1, second.pageSize());
+            assertTrue(second.tasks().get(0).id().startsWith("jpa-auth-visible-"));
+            assertNotEquals(first.tasks().get(0).id(), second.tasks().get(0).id());
+        } finally {
+            tasks.forEach(task -> taskStore.delete(task.id()));
+        }
+    }
+
+    private static Task testTask(String id, String contextId) {
+        return Task.builder().id(id).contextId(contextId)
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING, null, OffsetDateTime.now())).build();
     }
 
     @Test
