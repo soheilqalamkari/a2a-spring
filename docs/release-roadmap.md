@@ -109,11 +109,13 @@ than treated as one implementation backlog:
 - Add optional Micrometer/Actuator metrics for requests, task outcomes, and
   streaming; document names and cardinality expectations. Implementation is
   tracked in [issue #46](https://github.com/soheilqalamkari/a2a-spring/issues/46).
-- Add a persistent task-store adapter only after documenting its lifecycle
-  and compatibility contract in [task-store-contract.md](task-store-contract.md)
-  ([issue #48](https://github.com/soheilqalamkari/a2a-spring/issues/48)). Keep
-  in-memory storage as the default. The pinned SDK JPA extra assessment is in
-  [the JPA integration evaluation](jpa-store-integration-evaluation.md).
+- Implement the optional JPA task-store adapter in
+  [issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50), based
+  on the reviewed contract in [task-store-contract.md](task-store-contract.md).
+  Keep the web starter's in-memory default, preserve application-owned JPA
+  entity scanning, and prohibit destructive schema generation. The adapter
+  must pass the official server contract and storage tests on each explicitly
+  supported database before release.
 - Document authentication, storage replacement, graceful shutdown, and
   supported deployment configurations, including production TLS termination
   and the conditional authentication/authorization test scope above.
@@ -153,4 +155,13 @@ Spring ecosystem integrations.
 
 ## Current baseline
 
-Release `0.2.0` is published to Maven Central. The repository has moved to the `0.3.0-SNAPSHOT` development line; this is not a published release. The release workflow completed in [run #1](https://github.com/soheilqalamkari/a2a-spring/actions/runs/43844344677), and a clean external Spring Boot consumer resolved and packaged `a2a-spring-boot-starter-web:0.2.0` with its transitive dependencies. The release artifacts were built from commit [`e84b430`](https://github.com/soheilqalamkari/a2a-spring/commit/e84b4308cd88bee2c1792ded957f513b7cb9306a). The official abstract server test contract passes all 54 cases. The MUST-level JSON-RPC TCK evidence remains partial: 66 passed, 25 skipped, 17 not tested, and 7 pending manual verification. See [TCK evidence](tck.md); publication does not imply full protocol conformance.
+Release `0.2.0` is published to Maven Central. The repository is on the
+`0.3.0-SNAPSHOT` development line; this is not a published release. The
+release workflow completed in [run #1](https://github.com/soheilqalamkari/a2a-spring/actions/runs/43844344677),
+and a clean external Spring Boot consumer resolved and packaged
+`a2a-spring-boot-starter-web:0.2.0`. The official abstract server test
+contract passes all 54 cases on the web adapter. Issue #50 is the active 0.3.0
+task-store implementation. The MUST-level JSON-RPC TCK evidence remains
+partial: 66 passed, 25 skipped, 17 not tested, and 7 pending manual
+verification. See [TCK evidence](tck.md); publication does not imply full
+protocol conformance.

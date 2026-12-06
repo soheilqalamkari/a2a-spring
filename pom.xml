@@ -45,6 +45,7 @@
         <module>a2a-spring-boot-starter-web</module>
         <module>a2a-spring-boot-starter-observability</module>
         <module>a2a-spring-boot-starter-security</module>
+        <module>a2a-spring-boot-starter-data-jpa</module>
         <module>samples/hello-world</module>
     </modules>
 
