@@ -36,8 +36,8 @@ The adapter rejects unsafe Hibernate schema settings before JPA initializes its
 or `validate`; schema generation and `spring.jpa.generate-ddl` must be disabled.
 The adapter never creates, updates, or drops tables. The application owns
 database selection, credentials, migration execution, backup, retention, and
-recovery. Reference initial migrations are provided for H2 and PostgreSQL
-under `docs/migrations/`.
+recovery. Reference migrations are provided under `docs/migrations/` for the
+verified engines. The adapter never runs those scripts itself.
 
 ## Storage behavior
 
@@ -47,8 +47,10 @@ the server transport. The snapshot is committed in a Spring transaction
 before `save` returns.
 The adapter stores snapshots in its own `a2a_spring_task` table, with separate
 indexed columns for task ID, context, state, exact status epoch seconds and
-nanoseconds, and a millisecond precision pagination timestamp. Queries use
-indexed filters, exact filtered totals, and SDK-compatible keyset pagination.
+nanoseconds, and numeric epoch-millisecond pagination and finalization times.
+Numeric time columns avoid vendor-specific timezone types and timestamp range
+limits while keeping pagination precision consistent across databases. Queries
+use indexed filters, exact filtered totals, and SDK-compatible keyset pagination.
 The stored JSON
 preserves SDK task fields such as status, artifacts, history, and metadata.
 
@@ -77,12 +79,30 @@ against representative snapshots before upgrading.
 
 ## Database support and verification
 
-The initial integration suite targets H2 and PostgreSQL. Other JDBC databases
-and Hibernate versions are application-selectable but are not part of the
-verified support matrix until CI coverage is added. Do not copy the reference
-migration blindly to another database; adapt its timestamp and text column
-syntax, retain the named indexes, and validate it with your migration and JPA
-provider.
+The JPA module is designed for common relational databases. The current
+container-backed compatibility matrix runs the same storage and server-contract
+suite against these pinned database images and JDBC drivers:
+
+| Database | Test image/version | JDBC driver |
+| --- | --- | --- |
+| H2 | 2.3.232 | H2 2.3.232 |
+| PostgreSQL | 16.15 | PostgreSQL JDBC 42.7.9 |
+| MySQL | 8.4.7 | MySQL Connector/J 9.7.0 |
+| Oracle XE | 21-slim-faststart | Oracle JDBC `ojdbc11` 23.9.0.25.07 |
+| SQL Server | 2022-CU14-ubuntu-22.04 | Microsoft JDBC 12.10.1.jre11 |
+
+The suite also runs on Spring Boot 3.5.6, Hibernate ORM 6.6.29.Final,
+Testcontainers 1.21.4, and Java 17 in CI. The connector drivers and
+Testcontainers modules are test-scoped; applications supply their own driver.
+Do not treat untested database products or versions as part of this matrix.
+
+The migrations for H2 and PostgreSQL preserve installations that already
+applied V1: apply V2 after V1 to add and backfill the numeric time columns.
+V2 retains the old timestamp columns and all task rows; it replaces only the
+adapter-owned indexes so queries use the new numeric sort keys. Oracle, MySQL,
+and SQL Server have vendor-specific initial V1 scripts. Every script remains
+application-managed. For other engines, create equivalent native large-string
+and numeric columns and validate the schema before enabling the adapter.
 
 Run the complete project verification, including both database-backed
 `AbstractA2AServerTest` contracts, with:
@@ -91,11 +111,7 @@ Run the complete project verification, including both database-backed
 mvn --batch-mode --no-transfer-progress verify
 ```
 
-The full reactor `verify` passed on Java 17.0.18 (the CI runtime) and Java 25;
-all modules compile with `--release 17`. The database matrix used Spring Boot
-3.5.6, A2A Java SDK 1.5.1.Final, Hibernate ORM 6.6.29.Final, H2 2.3.232,
-PostgreSQL 16.15, PostgreSQL JDBC 42.7.9, and Testcontainers 1.21.4. The JPA
-contract/storage suite passed 64 tests on each database, and two startup safety
-tests passed. The PostgreSQL contract test requires Docker. PostgreSQL and H2
-contract classes are separate so each database has independent application
-context and schema lifecycle.
+The same 66 storage and `AbstractA2AServerTest` cases run against each database
+in CI, plus two startup schema-safety tests. Container-backed database checks
+require Docker and intentionally fail when the required database cannot start;
+they are not skipped when Docker is unavailable.

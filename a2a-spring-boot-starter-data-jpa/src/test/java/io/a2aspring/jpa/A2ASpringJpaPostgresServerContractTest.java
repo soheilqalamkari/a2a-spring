@@ -21,5 +21,6 @@ class A2ASpringJpaPostgresServerContractTest extends A2ASpringJpaServerContractT
         registry.add("spring.datasource.url", DATABASE::getJdbcUrl);
         registry.add("spring.datasource.username", DATABASE::getUsername);
         registry.add("spring.datasource.password", DATABASE::getPassword);
+        registry.add("spring.sql.init.schema-locations", () -> "classpath:db/postgresql/a2a-task-schema.sql");
     }
 }

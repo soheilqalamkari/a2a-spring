@@ -20,7 +20,6 @@ import io.a2aspring.web.A2ASpringAbstractServerTest;
 import java.time.OffsetDateTime;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +53,40 @@ class A2ASpringJpaServerContractTest extends A2ASpringAbstractServerTest {
         assertEquals(task, taskStore.get(task.id()));
         taskStore.delete(task.id());
         assertNull(taskStore.get(task.id()));
+    }
+
+    @Test
+    void persistsSnapshotsLargerThanCommonVarcharLimits() {
+        String largeValue = "payload".repeat(30_000);
+        Task task = Task.builder().id("jpa-large-snapshot").contextId("context-large-snapshot")
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING, null, OffsetDateTime.now()))
+                .history(List.of()).artifacts(List.of()).metadata(Map.of("payload", largeValue)).build();
+        taskStore.save(task, false);
+        assertEquals(largeValue, taskStore.get(task.id()).metadata().get("payload"));
+        taskStore.delete(task.id());
+    }
+
+    @Test
+    void paginatesTasksWithNoStatusTimestampUsingPortableNumericSortKeys() {
+        Task first = Task.builder().id("jpa-null-time-a").contextId("context-null-time")
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING)).build();
+        Task second = Task.builder().id("jpa-null-time-b").contextId("context-null-time")
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING)).build();
+        taskStore.save(second, false);
+        taskStore.save(first, false);
+        try {
+            var firstPage = taskStore.list(ListTasksParams.builder()
+                    .contextId("context-null-time").pageSize(1).build(), null);
+            assertEquals(List.of(first.id()), firstPage.tasks().stream().map(Task::id).toList());
+            assertNotNull(firstPage.nextPageToken());
+            var secondPage = taskStore.list(ListTasksParams.builder()
+                    .contextId("context-null-time").pageSize(1).pageToken(firstPage.nextPageToken()).build(), null);
+            assertEquals(List.of(second.id()), secondPage.tasks().stream().map(Task::id).toList());
+            assertNull(secondPage.nextPageToken());
+        } finally {
+            taskStore.delete(first.id());
+            taskStore.delete(second.id());
+        }
     }
 
     @Test
@@ -92,15 +125,15 @@ class A2ASpringJpaServerContractTest extends A2ASpringAbstractServerTest {
         assertTrue(stateProvider.isTaskActive(task.id()));
         assertTrue(stateProvider.isTaskFinalized(task.id()));
 
-        Instant firstFinalizedAt = jdbcTemplate.queryForObject(
-                "select finalized_at from a2a_spring_task where task_id = ?", Instant.class, task.id());
+        Long firstFinalizedAt = jdbcTemplate.queryForObject(
+                "select finalized_at_epoch_milli from a2a_spring_task where task_id = ?", Long.class, task.id());
         Task repeatedFinalSnapshot = Task.builder(task).metadata(Map.of("repeat", true)).build();
         taskStore.save(repeatedFinalSnapshot, true);
         assertEquals(firstFinalizedAt, jdbcTemplate.queryForObject(
-                "select finalized_at from a2a_spring_task where task_id = ?", Instant.class, task.id()));
+                "select finalized_at_epoch_milli from a2a_spring_task where task_id = ?", Long.class, task.id()));
 
-        jdbcTemplate.update("update a2a_spring_task set finalized_at = ? where task_id = ?",
-                Timestamp.from(Instant.now().minusSeconds(16)), task.id());
+        jdbcTemplate.update("update a2a_spring_task set finalized_at_epoch_milli = ? where task_id = ?",
+                Instant.now().minusSeconds(16).toEpochMilli(), task.id());
         assertFalse(stateProvider.isTaskActive(task.id()));
         assertTrue(stateProvider.isTaskFinalized(task.id()));
 

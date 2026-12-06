@@ -27,7 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
     private static final int LOCK_COUNT = 256;
     public static final long DEFAULT_REPLICATION_GRACE_PERIOD_SECONDS = 15;
-    private static final Instant NULL_STATUS_SORT_TIMESTAMP = Instant.parse("0001-01-01T00:00:00Z");
+    private static final long NULL_STATUS_SORT_TIMESTAMP = Long.MIN_VALUE;
+    private static final Instant NULL_STATUS_SORT_TOKEN_TIMESTAMP = Instant.parse("0001-01-01T00:00:00Z");
 
     private final EntityManager entityManager;
     private final TransactionTemplate transactions;
@@ -65,12 +66,13 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
                     A2ATaskEntity entity = entityManager.find(A2ATaskEntity.class, task.id());
                     if (entity == null) {
                         entity = new A2ATaskEntity(task.id(), task.contextId(), stateName(task),
-                                statusEpochSecond(task), statusNanosecond(task), pageTimestamp(task),
-                                finalizedAt(task, null), serialize(task));
+                                statusEpochSecond(task), statusNanosecond(task), pageTimestampEpochMilli(task),
+                                finalizedAtEpochMilli(task, null), serialize(task));
                         entityManager.persist(entity);
                     } else {
                         entity.replace(task.contextId(), stateName(task), statusEpochSecond(task),
-                                statusNanosecond(task), pageTimestamp(task), finalizedAt(task, entity.getFinalizedAt()),
+                                statusNanosecond(task), pageTimestampEpochMilli(task),
+                                finalizedAtEpochMilli(task, entity.getFinalizedAtEpochMilli()),
                                 serialize(task));
                     }
                     entityManager.flush();
@@ -137,8 +139,8 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         bindFilters(countQuery, p, null);
         int total = Math.toIntExact(countQuery.getSingleResult());
 
-        String select = "select t.taskId, t.taskJson, t.pageTimestamp from A2ATaskEntity t" + whereClause(p, cursor)
-                + " order by t.pageTimestamp desc, t.taskId asc";
+        String select = "select t.taskId, t.taskJson, t.pageTimestampEpochMilli from A2ATaskEntity t" + whereClause(p, cursor)
+                + " order by t.pageTimestampEpochMilli desc, t.taskId asc";
         var pageQuery = entityManager.createQuery(select, Object[].class);
         bindFilters(pageQuery, p, cursor);
         pageQuery.setMaxResults(pageSize + 1);
@@ -165,7 +167,8 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
                     + "(t.statusEpochSecond = :afterEpochSecond and t.statusNanosecond > :afterNanosecond))");
         }
         if (cursor != null) {
-            conditions.add("(t.pageTimestamp < :cursorTimestamp or (t.pageTimestamp = :cursorTimestamp and t.taskId > :cursorId))");
+            conditions.add("(t.pageTimestampEpochMilli < :cursorTimestamp or "
+                    + "(t.pageTimestampEpochMilli = :cursorTimestamp and t.taskId > :cursorId))");
         }
         return conditions.isEmpty() ? "" : " where " + String.join(" and ", conditions);
     }
@@ -179,7 +182,7 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
             query.setParameter("afterNanosecond", after.getNano());
         }
         if (cursor != null) {
-            query.setParameter("cursorTimestamp", cursor.timestamp());
+            query.setParameter("cursorTimestamp", cursor.timestampEpochMilli());
             query.setParameter("cursorId", cursor.taskId());
         }
     }
@@ -190,15 +193,16 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         try {
             return Boolean.TRUE.equals(transactions.execute(status -> {
                 List<Object[]> rows = entityManager.createQuery(
-                                "select t.taskState, t.finalizedAt from A2ATaskEntity t where t.taskId = :id",
+                                "select t.taskState, t.finalizedAtEpochMilli from A2ATaskEntity t where t.taskId = :id",
                                 Object[].class)
                         .setParameter("id", taskId).getResultList();
                 if (rows.isEmpty()) return false;
                 String state = (String) rows.get(0)[0];
                 if (state == null || !TaskState.valueOf(state).isFinal()) return true;
-                Instant finalizedAt = (Instant) rows.get(0)[1];
-                return finalizedAt != null
-                        && Instant.now().isBefore(finalizedAt.plus(Duration.ofSeconds(replicationGracePeriodSeconds)));
+                Long finalizedAtEpochMilli = (Long) rows.get(0)[1];
+                return finalizedAtEpochMilli != null
+                        && Instant.now().isBefore(Instant.ofEpochMilli(finalizedAtEpochMilli)
+                        .plus(Duration.ofSeconds(replicationGracePeriodSeconds)));
             }));
         } catch (RuntimeException ex) {
             throw storageFailure("check active state for", taskId, ex);
@@ -246,10 +250,10 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         return timestamp == null ? null : timestamp.toInstant();
     }
 
-    private static Instant pageTimestamp(Task task) {
+    private static long pageTimestampEpochMilli(Task task) {
         Instant timestamp = statusTimestamp(task);
         return timestamp == null ? NULL_STATUS_SORT_TIMESTAMP
-                : timestamp.truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+                : timestamp.toEpochMilli();
     }
 
     private static Long statusEpochSecond(Task task) {
@@ -262,13 +266,6 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         return timestamp == null ? null : timestamp.getNano();
     }
 
-    private static Instant finalizedAt(Task task, Instant existingFinalizedAt) {
-        if (existingFinalizedAt != null) return existingFinalizedAt;
-        TaskStatus s = task.status();
-        if (s == null || s.state() == null || !s.state().isFinal()) return null;
-        return Instant.now();
-    }
-
     private static Task transform(Task task, int historyLength, boolean includeArtifacts) {
         List<org.a2aproject.sdk.spec.Message> history = task.history() == null ? List.of() : task.history();
         if (historyLength >= 0 && history.size() > historyLength) {
@@ -279,10 +276,9 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
     }
 
     private static String encodeCursor(Object[] row) {
-        Instant timestamp = (Instant) row[2];
-        if (timestamp == null) {
-            throw new TaskStoreException("Cannot create a task page token without a status timestamp");
-        }
+        long timestampEpochMilli = (Long) row[2];
+        Instant timestamp = timestampEpochMilli == NULL_STATUS_SORT_TIMESTAMP
+                ? NULL_STATUS_SORT_TOKEN_TIMESTAMP : Instant.ofEpochMilli(timestampEpochMilli);
         return new PageToken(timestamp, (String) row[0]).toString();
     }
 
@@ -290,7 +286,10 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
         if (token == null || token.isBlank()) return null;
         try {
             PageToken pageToken = PageToken.fromString(token);
-            return pageToken == null ? null : new Cursor(pageToken.timestamp(), pageToken.id());
+            if (pageToken == null) return null;
+            long timestampEpochMilli = pageToken.timestamp().equals(NULL_STATUS_SORT_TOKEN_TIMESTAMP)
+                    ? NULL_STATUS_SORT_TIMESTAMP : pageToken.timestamp().toEpochMilli();
+            return new Cursor(timestampEpochMilli, pageToken.id());
         } catch (RuntimeException ex) {
             throw new TaskStoreException("Invalid task list page token", ex);
         }
@@ -307,5 +306,12 @@ public class SpringJpaTaskStore implements TaskStore, TaskStateProvider {
                 : new TaskStoreException(message, taskId, cause);
     }
 
-    private record Cursor(Instant timestamp, String taskId) { }
+    private static Long finalizedAtEpochMilli(Task task, Long existingFinalizedAtEpochMilli) {
+        if (existingFinalizedAtEpochMilli != null) return existingFinalizedAtEpochMilli;
+        TaskStatus s = task.status();
+        if (s == null || s.state() == null || !s.state().isFinal()) return null;
+        return Instant.now().toEpochMilli();
+    }
+
+    private record Cursor(long timestampEpochMilli, String taskId) { }
 }
