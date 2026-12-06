@@ -32,7 +32,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release version must be a stable numeric version such as 0.2.0" >&2
+            echo "Release version must be a stable numeric version such as 0.3.0" >&2
             exit 1
           fi
 
@@ -75,6 +75,9 @@ jobs:
                   "a2a-spring-boot-autoconfigure": "jar",
                   "a2a-spring-boot-starter": "pom",
                   "a2a-spring-boot-starter-web": "jar",
+                  "a2a-spring-boot-starter-observability": "jar",
+                  "a2a-spring-boot-starter-security": "jar",
+                  "a2a-spring-boot-starter-data-jpa": "jar",
               }
               version = os.environ["RELEASE_VERSION"]
               namespace = "{http://maven.apache.org/POM/4.0.0}"
@@ -100,8 +103,9 @@ jobs:
                   missing = [name for name in required if name not in names]
                   if missing:
                       raise SystemExit(f"Missing release files for {artifact}: {missing}")
-              if any("a2a-spring-sample-hello-world" in name for name in names):
-                  raise SystemExit("Runnable sample must not be included in the Central bundle")
+              samples = [name for name in names if "/a2a-spring-sample-" in name]
+              if samples:
+                  raise SystemExit(f"Sample artifacts must not be included in the Central bundle: {samples}")
 
               with tempfile.TemporaryDirectory() as temp_dir:
                   archive.extractall(temp_dir)
@@ -113,3 +117,11 @@ jobs:
 
           print(f"Verified {len(signatures)} signatures and expected release artifacts; Central upload was skipped.")
           PY
+
+      - name: Upload verified Central bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: a2a-spring-${{ inputs.version }}-release-preflight
+          path: target/central-publishing/central-bundle.zip
+          if-no-files-found: error
+          retention-days: 30

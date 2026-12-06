@@ -14,9 +14,8 @@ The integration is listed in the A2A Java SDK ecosystem. Release [`0.2.0`](https
 - `a2a-spring-boot-autoconfigure` with agent-card and executor discovery;
 - `a2a-spring-boot-starter` for application dependencies;
 - `a2a-spring-boot-starter-web` with Spring MVC JSON-RPC hosting;
-- `a2a-spring-boot-starter-observability`, an optional Micrometer and Actuator integration in development for bounded-cardinality request, task, and SSE metrics;
-- `a2a-spring-boot-starter-security`, an optional adapter in development for
-  the 0.3.0 milestone (not included by the web starter);
+- `a2a-spring-boot-starter-observability`, an optional Micrometer and Actuator integration for bounded-cardinality request, task, and SSE metrics, available on the 0.3.0-SNAPSHOT development line;
+- `a2a-spring-boot-starter-security`, an optional adapter for mapping authenticated request principals into the SDK context, available on the 0.3.0-SNAPSHOT development line (not included by the web starter);
 - runnable `samples/hello-world` and `samples/tutorial-help-desk` applications.
 
 The web starter supports Spring MVC with JSON-RPC at `POST /a2a`, Agent
@@ -32,15 +31,17 @@ TCK conformance. Tests using the official Java client are included; see
 [TCK conformance](docs/tck.md) for verified results, scope, and remaining
 requirements.
 
-The 0.3.0 development line adds the optional
+The 0.3.0-SNAPSHOT development line includes the optional
 `a2a-spring-boot-starter-data-jpa` task-store module. It is separate from the
 web starter, leaves the in-memory default unchanged, and writes only to an
 application-migrated `a2a_spring_task` table. Hibernate schema handling must
 be explicitly set to `none` or `validate`; unsafe settings are rejected before
 JPA initializes, and the adapter does not create, alter, or drop tables. This
-development module is not included in the published
-0.2.0 artifacts. See the [JPA task-store guide](docs/jpa-task-store.md) for
-database coverage and durability limits.
+development module is not included in the published 0.2.0 artifacts. Its
+contract suite passes against pinned H2, PostgreSQL, MySQL, Oracle XE, and SQL
+Server versions in CI. See the [JPA task-store guide](docs/jpa-task-store.md)
+for the exact database and driver versions, migration coverage, and durability
+limits. The 0.3.0-SNAPSHOT modules are not yet published to Maven Central.
 
 Documentation:
 
