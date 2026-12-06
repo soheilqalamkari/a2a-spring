@@ -67,20 +67,22 @@ class A2ASpringJpaServerContractTest extends A2ASpringAbstractServerTest {
     }
 
     @Test
-    void paginatesTasksWithNoStatusTimestampUsingPortableNumericSortKeys() {
-        Task first = Task.builder().id("jpa-null-time-a").contextId("context-null-time")
-                .status(new TaskStatus(TaskState.TASK_STATE_WORKING)).build();
-        Task second = Task.builder().id("jpa-null-time-b").contextId("context-null-time")
-                .status(new TaskStatus(TaskState.TASK_STATE_WORKING)).build();
+    void paginatesTasksWithEqualStatusTimestampsUsingPortableNumericSortKeys() {
+        OffsetDateTime sharedTimestamp = OffsetDateTime.ofInstant(
+                Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+        Task first = Task.builder().id("jpa-equal-time-a").contextId("context-equal-time")
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING, null, sharedTimestamp)).build();
+        Task second = Task.builder().id("jpa-equal-time-b").contextId("context-equal-time")
+                .status(new TaskStatus(TaskState.TASK_STATE_WORKING, null, sharedTimestamp)).build();
         taskStore.save(second, false);
         taskStore.save(first, false);
         try {
             var firstPage = taskStore.list(ListTasksParams.builder()
-                    .contextId("context-null-time").pageSize(1).build(), null);
+                    .contextId("context-equal-time").pageSize(1).build(), null);
             assertEquals(List.of(first.id()), firstPage.tasks().stream().map(Task::id).toList());
             assertNotNull(firstPage.nextPageToken());
             var secondPage = taskStore.list(ListTasksParams.builder()
-                    .contextId("context-null-time").pageSize(1).pageToken(firstPage.nextPageToken()).build(), null);
+                    .contextId("context-equal-time").pageSize(1).pageToken(firstPage.nextPageToken()).build(), null);
             assertEquals(List.of(second.id()), secondPage.tasks().stream().map(Task::id).toList());
             assertNull(secondPage.nextPageToken());
         } finally {
