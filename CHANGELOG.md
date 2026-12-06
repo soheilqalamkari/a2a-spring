@@ -8,8 +8,9 @@
 - Preserve existing application JPA entity discovery when the optional task
   store is enabled; persist task snapshots only in the dedicated
   `a2a_spring_task` table.
-- Add H2 and PostgreSQL contract coverage for the persistent adapter. The
-  complete database matrix and test versions are tracked in
+- Add H2, PostgreSQL, MySQL, Oracle, and SQL Server contract coverage for the
+  persistent adapter, with portable numeric time columns and vendor-specific
+  migrations. The complete database matrix and test versions are tracked in
   [the JPA task-store guide](docs/jpa-task-store.md).
 - Add an optional Micrometer and Actuator starter for bounded-cardinality
   JSON-RPC request, terminal task outcome, and SSE lifecycle metrics.
