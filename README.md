@@ -32,12 +32,23 @@ TCK conformance. Tests using the official Java client are included; see
 [TCK conformance](docs/tck.md) for verified results, scope, and remaining
 requirements.
 
+The 0.3.0 development line adds the optional
+`a2a-spring-boot-starter-data-jpa` task-store module. It is separate from the
+web starter, leaves the in-memory default unchanged, and writes only to an
+application-migrated `a2a_spring_task` table. Hibernate schema handling must
+be explicitly set to `none` or `validate`; unsafe settings are rejected before
+JPA initializes, and the adapter does not create, alter, or drop tables. This
+development module is not included in the published
+0.2.0 artifacts. See the [JPA task-store guide](docs/jpa-task-store.md) for
+database coverage and durability limits.
+
 Documentation:
 
 - [Getting started](docs/getting-started.md)
 - [Configuration](docs/configuration.md)
 - [Metrics and observability](docs/observability.md)
 - [Security integration](docs/security.md)
+- [Optional JPA task store](docs/jpa-task-store.md)
 - [Server behavior](docs/server.md)
 - [Compatibility](docs/compatibility.md)
 - [TCK conformance](docs/tck.md)

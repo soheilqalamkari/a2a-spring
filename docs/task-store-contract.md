@@ -1,8 +1,10 @@
 # Persistent task-store contract
 
-This document defines the compatibility boundary for a future persistent task
-store in A2A Spring. It is a design gate for the 0.3.0 roadmap, not a claim
-that this repository currently provides durable storage.
+This document defines the compatibility boundary for persistent task storage
+in A2A Spring. The optional JPA adapter now implements this contract in the
+`issue-50-spring-jpa-task-store` development branch; it is not part of the
+published 0.2.0 artifacts. See [the JPA task-store guide](jpa-task-store.md)
+for the verified database matrix and operational limitations.
 
 The pinned API is A2A Java SDK `1.5.1.Final`:
 
@@ -79,9 +81,15 @@ cross-tenant access paths.
 `TaskStateProvider` exposes two different checks:
 
 - `isTaskActive` includes tasks that are not final and tasks finalized within
-  the SDK's configured queue grace period.
+  the SDK-compatible replication grace period (15 seconds by default,
+  configurable through `a2a.replication.grace-period-seconds`).
 - `isTaskFinalized` reports a final task immediately and ignores that grace
   period.
+
+The JPA adapter indexes task state and finalization time and answers these
+checks from scalar columns without deserializing the full task snapshot. It
+records finalization time on the first persisted final snapshot and preserves
+that instant on later saves, matching the SDK JPA store behavior.
 
 The adapter must keep these checks consistent with its persisted task status
 and the grace-period behavior used by the SDK queue manager. A missing task is
@@ -101,10 +109,12 @@ database driver, ORM, or Spring Data dependency merely because the web starter
 is present. Applications must be able to supply their own `TaskStore` and
 matching `TaskStateProvider` beans.
 
-Before choosing an implementation, evaluate whether the official SDK's JPA
-task-store extra can be used with Spring Boot's persistence lifecycle or
-whether a Spring Data adapter is needed. Avoid duplicating protocol or task
-serialization behavior that the official SDK already provides.
+The official SDK JPA extra was evaluated before implementation. Its CDI
+injection, CDI events, named JTA persistence unit, and lifecycle hooks make it
+unsuitable as a Spring-managed bean without adding a CDI container. The JPA
+adapter therefore implements the public store interfaces with Spring-managed
+transactions and uses the SDK's `JsonUtil` for task serialization. See the
+[integration evaluation](jpa-store-integration-evaluation.md).
 
 ## Transaction and failure boundary
 
@@ -118,7 +128,7 @@ Serialization failures and database failures should surface as the SDK's
 appropriate task-store exceptions with the original cause retained. The
 adapter must not report a successful save after a failed commit.
 
-## Acceptance tests for a future adapter
+## Adapter acceptance tests
 
 In addition to the official `AbstractA2AServerTest` contract, the adapter needs
 storage-specific coverage for:
@@ -134,6 +144,8 @@ storage-specific coverage for:
 - application restart behavior, including the declared policy for non-final
   tasks and the fact that queues and SSE subscriptions are not durable.
 
-The default remains in-memory storage until a specific adapter meets these
-gates and documents database setup, migration ownership, retention, and
-backup responsibilities.
+The web starter continues to use in-memory storage by default. The optional
+JPA adapter's H2 and PostgreSQL contract and storage tests pass in the current
+development branch. Its application-managed migrations, supported database
+versions, and limits remain documented in the JPA guide. The feature remains
+unreleased until its pull request is reviewed and merged.

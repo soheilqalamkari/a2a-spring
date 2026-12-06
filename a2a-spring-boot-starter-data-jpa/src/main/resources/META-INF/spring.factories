@@ -1,0 +1,1 @@
+org.springframework.boot.env.EnvironmentPostProcessor=io.a2aspring.jpa.autoconfigure.A2ASpringJpaSchemaSafetyEnvironmentPostProcessor

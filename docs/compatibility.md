@@ -22,6 +22,13 @@ Agent Card discovery. The starter rejects transport settings other than
 `JSONRPC`. Java client interoperability tests are under
 `a2a-spring-boot-starter-web/src/test`.
 
+The 0.3.0-SNAPSHOT development line adds a separate optional JPA task-store
+module. Its initial database test matrix is H2 2.3.232 and PostgreSQL 16.15
+with Hibernate ORM 6.6.29.Final; the exact Java runtime and JDBC driver used
+by CI are listed in the [JPA guide](jpa-task-store.md). This module is not
+part of the published 0.2.0 artifacts. Other database providers and Hibernate
+versions have not been verified by this project.
+
 Operational guidance for HTTPS, graceful shutdown, SSE lifetime, readiness,
 and deployment boundaries is in [Server behavior](server.md#https-and-production-deployments)
 and [Graceful shutdown and deployment operations](server.md#graceful-shutdown-and-deployment-operations).
@@ -44,6 +51,9 @@ implementation.
   not provided.
 - Task data uses the SDK's in-memory defaults unless an application replaces
   the store interfaces. Data does not persist across restarts by default.
+- The optional JPA store persists task snapshots only. It does not resume
+  agent execution or persist queues, event-bus state, push delivery, or SSE
+  subscriptions after restart.
 - The released web starter does not provide authentication, authorization
   configuration, metrics, or outbound HTTP push delivery. Optional security
   and observability starters are under development for 0.3.0.

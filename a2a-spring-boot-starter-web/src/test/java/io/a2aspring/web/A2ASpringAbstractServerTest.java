@@ -48,14 +48,14 @@ import java.util.concurrent.atomic.AtomicInteger;
         "a2a.agent.url=http://localhost:${a2a.test.server.port:18080}/a2a",
         "a2a.server.push-notifications-enabled=true"
 })
-class A2ASpringAbstractServerTest extends AbstractA2AServerTest {
+public abstract class A2ASpringAbstractServerTest extends AbstractA2AServerTest {
     @org.junit.jupiter.api.BeforeAll
     static void configureRestAssuredPort() {
         io.restassured.RestAssured.port = Integer.getInteger("a2a.test.server.port", 18080);
     }
 
     @Autowired
-    private InMemoryTaskStore taskStore;
+    private org.a2aproject.sdk.server.tasks.TaskStore taskStore;
 
     @Autowired
     private QueueManager queueManager;
@@ -63,7 +63,7 @@ class A2ASpringAbstractServerTest extends AbstractA2AServerTest {
     @Autowired
     private PushNotificationConfigStore pushNotificationConfigStore;
 
-    A2ASpringAbstractServerTest() {
+    protected A2ASpringAbstractServerTest() {
         super(Integer.getInteger("a2a.test.server.port", 18080));
     }
 

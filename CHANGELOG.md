@@ -2,6 +2,15 @@
 
 ## 0.3.0-SNAPSHOT — In development
 
+- Add the optional `a2a-spring-boot-starter-data-jpa` task-store module.
+  It keeps the web starter's in-memory default and requires application-owned
+  schema migrations with Hibernate `ddl-auto=none` or `validate`.
+- Preserve existing application JPA entity discovery when the optional task
+  store is enabled; persist task snapshots only in the dedicated
+  `a2a_spring_task` table.
+- Add H2 and PostgreSQL contract coverage for the persistent adapter. The
+  complete database matrix and test versions are tracked in
+  [the JPA task-store guide](docs/jpa-task-store.md).
 - Add an optional Micrometer and Actuator starter for bounded-cardinality
   JSON-RPC request, terminal task outcome, and SSE lifecycle metrics.
 - Keep instrumentation out of the base web starter unless the optional
