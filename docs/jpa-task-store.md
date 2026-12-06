@@ -94,7 +94,7 @@ mvn --batch-mode --no-transfer-progress verify
 The full reactor `verify` passed on Java 17.0.18 (the CI runtime) and Java 25;
 all modules compile with `--release 17`. The database matrix used Spring Boot
 3.5.6, A2A Java SDK 1.5.1.Final, Hibernate ORM 6.6.29.Final, H2 2.3.232,
-PostgreSQL 16.15, PostgreSQL JDBC 42.7.9, and Testcontainers 1.21.3. The JPA
+PostgreSQL 16.15, PostgreSQL JDBC 42.7.9, and Testcontainers 1.21.4. The JPA
 contract/storage suite passed 64 tests on each database, and two startup safety
 tests passed. The PostgreSQL contract test requires Docker. PostgreSQL and H2
 contract classes are separate so each database has independent application
