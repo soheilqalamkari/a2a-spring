@@ -22,12 +22,13 @@ Agent Card discovery. The starter rejects transport settings other than
 `JSONRPC`. Java client interoperability tests are under
 `a2a-spring-boot-starter-web/src/test`.
 
-The 0.3.0-SNAPSHOT development line adds a separate optional JPA task-store
-module. Its database compatibility matrix and exact database, driver, and
-Hibernate versions are listed in the [JPA guide](jpa-task-store.md). This
-module is not part of the published 0.2.0 artifacts; application code must
-include the appropriate JDBC driver and run the matching application-managed
-migration before enabling it.
+The 0.3.0-SNAPSHOT development line includes separate optional JPA, Spring
+Security, and observability modules. These modules are not part of the
+published 0.2.0 artifacts and are not yet published to Maven Central. The JPA
+contract suite passes on pinned H2, PostgreSQL, MySQL, Oracle XE, and SQL Server
+versions; see the [JPA guide](jpa-task-store.md) for the tested database,
+driver, and Hibernate versions. Applications supply their JDBC driver and
+run the matching application-managed migration before enabling the JPA store.
 
 Operational guidance for HTTPS, graceful shutdown, SSE lifetime, readiness,
 and deployment boundaries is in [Server behavior](server.md#https-and-production-deployments)
@@ -54,8 +55,10 @@ implementation.
 - The optional JPA store persists task snapshots only. It does not resume
   agent execution or persist queues, event-bus state, push delivery, or SSE
   subscriptions after restart.
-- The released web starter does not provide authentication, authorization
-  configuration, metrics, or outbound HTTP push delivery. Optional security
-  and observability starters are under development for 0.3.0.
+- The released 0.2.0 web starter does not provide authentication,
+  authorization configuration, metrics, or outbound HTTP push delivery. The
+  optional security and observability modules exist on the 0.3.0-SNAPSHOT
+  development line but are not yet released to Maven Central. Outbound HTTP
+  push delivery remains application-provided.
 - TCK skips and not-tested requirements remain; see the linked report before
   making claims about any individual capability.

@@ -99,26 +99,27 @@ than treated as one implementation backlog:
 
 ### 0.3.0 — Spring production foundations
 
-- Development starts from `0.3.0-SNAPSHOT` after the `0.2.0` Central release.
-- The first implementation item is the optional Spring Security adapter in
-  [issue #40](https://github.com/soheilqalamkari/a2a-spring/issues/40). The
-  adapter must not install endpoint security rules or claim Agent Card
-  security metadata by default.
-- Add optional Spring Security integration using Spring Security and official
-  SDK authorization extension points.
-- Add optional Micrometer/Actuator metrics for requests, task outcomes, and
-  streaming; document names and cardinality expectations. Implementation is
-  tracked in [issue #46](https://github.com/soheilqalamkari/a2a-spring/issues/46).
-- Implement the optional JPA task-store adapter in
-  [issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50), based
-  on the reviewed contract in [task-store-contract.md](task-store-contract.md).
-  Keep the web starter's in-memory default, preserve application-owned JPA
-  entity scanning, and prohibit destructive schema generation. The adapter
-  must pass the official server contract and storage tests on each explicitly
-  supported database before release.
-- Document authentication, storage replacement, graceful shutdown, and
-  supported deployment configurations, including production TLS termination
-  and the conditional authentication/authorization test scope above.
+- Development started from `0.3.0-SNAPSHOT` after the `0.2.0` Central
+  release. The security adapter ([issue #40](https://github.com/soheilqalamkari/a2a-spring/issues/40)),
+  observability module ([issue #46](https://github.com/soheilqalamkari/a2a-spring/issues/46)),
+  JPA task store ([issue #50](https://github.com/soheilqalamkari/a2a-spring/issues/50)),
+  and deployment guidance ([issue #51](https://github.com/soheilqalamkari/a2a-spring/issues/51))
+  are implemented and merged.
+- JPA keeps the web starter's in-memory default, preserves application-owned
+  entity scanning, rejects unsafe schema generation, and persists task
+  snapshots only. The shared storage and server contract passes against the
+  pinned H2, PostgreSQL, MySQL, Oracle XE, and SQL Server matrix. Exact
+  database and driver versions, migration behavior, and durability limits are
+  in the [JPA guide](jpa-task-store.md).
+- Security remains optional and does not install endpoint rules or advertise
+  Agent Card security metadata by default. Metrics remain an optional module
+  with bounded-cardinality instruments.
+- Operational guidance covers authentication, storage replacement,
+  graceful shutdown, TLS termination, and deployment configuration.
+- The 0.3.0 modules have not yet been published to Maven Central. Remaining
+  release work is to reconcile release documentation, run full CI and the
+  signed Central preflight, inspect its downloadable bundle, and then publish
+  and verify a clean consumer if the preflight passes.
 
 ### 1.0.0 — Stable Spring MVC release
 
@@ -159,9 +160,11 @@ Release `0.2.0` is published to Maven Central. The repository is on the
 `0.3.0-SNAPSHOT` development line; this is not a published release. The
 release workflow completed in [run #1](https://github.com/soheilqalamkari/a2a-spring/actions/runs/43844344677),
 and a clean external Spring Boot consumer resolved and packaged
-`a2a-spring-boot-starter-web:0.2.0`. The official abstract server test
-contract passes all 54 cases on the web adapter. Issue #50 is the active 0.3.0
-task-store implementation. The MUST-level JSON-RPC TCK evidence remains
-partial: 66 passed, 25 skipped, 17 not tested, and 7 pending manual
-verification. See [TCK evidence](tck.md); publication does not imply full
-protocol conformance.
+`a2a-spring-boot-starter-web:0.2.0`. The security, observability, JPA, and
+deployment foundations are implemented and merged. Issue #50 is complete; the
+JPA compatibility matrix covers five relational database products at the
+pinned versions in [the JPA guide](jpa-task-store.md). The official abstract
+server test contract passes all 54 cases on the web adapter. The MUST-level
+JSON-RPC TCK evidence remains partial: 66 passed, 25 skipped, 17 not tested,
+and 7 pending manual verification. See [TCK evidence](tck.md); publication
+does not imply full protocol conformance.

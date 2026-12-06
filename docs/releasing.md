@@ -43,14 +43,16 @@ Before publishing artifacts:
    `GPG_PRIVATE_KEY`, and `MAVEN_GPG_PASSPHRASE` repository secrets. The
    workflow waits until Central reports the deployment as `PUBLISHED`.
 
-Before publishing for the first time, run the manual `Release preflight`
-workflow on `main` with the intended stable version. It uses the GPG secrets to
-build and verify a signed Central bundle, but sets `skipUpload=true` and does
-not use the Central credentials. It checks that the parent and library modules
-are present, that library JAR, sources, Javadoc, and POM files have valid
-signatures, and that the runnable sample is excluded. A successful preflight
-does not publish or release the artifacts; publication still requires an
-intentional run of the `Release` workflow.
+Before publishing a release, run the manual `Release preflight` workflow on
+`main` with the intended stable version. It uses the GPG secrets to build and
+verify a signed Central bundle, but sets `skipUpload=true` and does not use the
+Central credentials. It checks the parent POM and all seven library modules,
+including the optional observability, security, and JPA modules; verifies
+library JAR, sources, Javadoc, POM files, and their signatures; and rejects
+sample artifacts. On success, the workflow uploads the exact verified bundle
+as a downloadable Actions artifact for 30 days. Inspect that artifact before
+publishing. A successful preflight does not publish or release the artifacts;
+publication still requires an intentional run of the `Release` workflow.
 
 Release `0.2.0` was published to Maven Central from source commit [`e84b430`](https://github.com/soheilqalamkari/a2a-spring/commit/e84b4308cd88bee2c1792ded957f513b7cb9306a). The [release workflow run #1](https://github.com/soheilqalamkari/a2a-spring/actions/runs/43844344677) completed successfully after Central reported the deployment as published. A clean external Spring Boot consumer then resolved `io.github.soheilqalamkari:a2a-spring-boot-starter-web:0.2.0` and packaged successfully using an isolated, empty local Maven repository. The earlier [preflight run #4](https://github.com/soheilqalamkari/a2a-spring/actions/runs/43839618320) verified signing and bundle contents before upload.
 
