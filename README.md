@@ -1,6 +1,6 @@
 # A2A Spring Boot
 
-A community-maintained Spring Boot integration for the [official A2A Java SDK](https://github.com/a2aproject/a2a-java), now listed in the SDK's [server integrations](https://github.com/a2aproject/a2a-java/blob/main/docs/content/dev/server.md#server-integrations).
+A community-maintained Spring Boot integration for the [official A2A Java SDK](https://github.com/a2aproject/a2a-java), listed in the SDK's [server integrations](https://github.com/a2aproject/a2a-java/blob/main/docs/content/dev/server.md#server-integrations).
 
 This project provides the foundation for running an A2A agent in a Spring Boot application. It keeps protocol behavior in the official SDK and focuses on Spring Boot conventions: auto-configuration, typed properties, dependency injection, and transport adapters.
 
@@ -8,40 +8,22 @@ This project provides the foundation for running an A2A agent in a Spring Boot a
 
 ## Current status
 
-The integration is listed in the A2A Java SDK ecosystem. Release [`0.2.0`](https://github.com/soheilqalamkari/a2a-spring/releases/tag/v0.2.0) is available from [Maven Central](https://central.sonatype.com/artifact/io.github.soheilqalamkari/a2a-spring-boot-starter-web/0.2.0) as `io.github.soheilqalamkari:a2a-spring-boot-starter-web:0.2.0` and provides:
+[A2A Spring 0.3.0](https://github.com/soheilqalamkari/a2a-spring/releases/tag/v0.3.0) is released and available from Maven Central. The primary web starter is `io.github.soheilqalamkari:a2a-spring-boot-starter-web:0.3.0`. The release also includes these optional modules:
 
 - `a2a-spring-core` with typed properties and Spring `Environment` configuration;
-- `a2a-spring-boot-autoconfigure` with agent-card and executor discovery;
+- `a2a-spring-boot-autoconfigure` with Agent Card and executor discovery;
 - `a2a-spring-boot-starter` for application dependencies;
 - `a2a-spring-boot-starter-web` with Spring MVC JSON-RPC hosting;
-- `a2a-spring-boot-starter-observability`, an optional Micrometer and Actuator integration for bounded-cardinality request, task, and SSE metrics, available on the 0.3.0-SNAPSHOT development line;
-- `a2a-spring-boot-starter-security`, an optional adapter for mapping authenticated request principals into the SDK context, available on the 0.3.0-SNAPSHOT development line (not included by the web starter);
+- `a2a-spring-boot-starter-data-jpa` for the optional JPA task store;
+- `a2a-spring-boot-starter-security` for optional authenticated-principal mapping and SDK task authorization integration;
+- `a2a-spring-boot-starter-observability` for optional Micrometer and Actuator metrics;
 - runnable `samples/hello-world` and `samples/tutorial-help-desk` applications.
 
-The web starter supports Spring MVC with JSON-RPC at `POST /a2a`, Agent
-Card discovery at `GET /.well-known/agent-card.json`, and SSE for streaming
-methods. The Agent Card advertises only JSON-RPC. Push-notification
-configuration APIs are provided by the SDK, but delivery is disabled unless
-the application supplies a `PushNotificationSender` and explicitly enables
-the feature. The official `AbstractA2AServerTest` passes all 54 cases on the
-current development branch. The latest MUST-level JSON-RPC TCK report, generated
-with SDK 1.5.1.Final, shows 66 MUST requirements passing, 25 skipped, 17 not
-tested, and 7 pending manual verification. This is partial evidence, not full
-TCK conformance. Tests using the official Java client are included; see
-[TCK conformance](docs/tck.md) for verified results, scope, and remaining
-requirements.
+The web starter supports Spring MVC with JSON-RPC at `POST /a2a`, Agent Card discovery at `GET /.well-known/agent-card.json`, and SSE streaming. The Agent Card advertises only JSON-RPC. Push-notification configuration APIs are provided by the SDK, but delivery is disabled unless the application supplies a `PushNotificationSender` and explicitly enables the feature.
 
-The 0.3.0-SNAPSHOT development line includes the optional
-`a2a-spring-boot-starter-data-jpa` task-store module. It is separate from the
-web starter, leaves the in-memory default unchanged, and writes only to an
-application-migrated `a2a_spring_task` table. Hibernate schema handling must
-be explicitly set to `none` or `validate`; unsafe settings are rejected before
-JPA initializes, and the adapter does not create, alter, or drop tables. This
-development module is not included in the published 0.2.0 artifacts. Its
-contract suite passes against pinned H2, PostgreSQL, MySQL, Oracle XE, and SQL
-Server versions in CI. See the [JPA task-store guide](docs/jpa-task-store.md)
-for the exact database and driver versions, migration coverage, and durability
-limits. The 0.3.0-SNAPSHOT modules are not yet published to Maven Central.
+All 54 cases in the official `AbstractA2AServerTest` contract pass. The latest MUST-level JSON-RPC TCK report, generated with SDK 1.5.1.Final, shows 66 MUST requirements passing, 25 skipped, 17 not tested, and 7 pending manual verification. This is partial evidence, not full TCK conformance. See [TCK conformance](docs/tck.md) for verified results, scope, and remaining requirements.
+
+The optional JPA task store writes task snapshots to an application-migrated `a2a_spring_task` table and leaves the web starter's in-memory default unchanged. Hibernate schema handling must be explicitly set to `none` or `validate`; unsafe settings are rejected before JPA initializes, and the adapter does not create, alter, or drop tables. The adapter does not resume agent execution or persist queues, event-bus state, push delivery, or SSE subscriptions after restart. Its contract suite passes against pinned H2, PostgreSQL, MySQL, Oracle XE, and SQL Server versions in CI. See the [JPA task-store guide](docs/jpa-task-store.md) for exact versions, migration coverage, and durability limits.
 
 Documentation:
 
@@ -61,11 +43,13 @@ Documentation:
 
 ## Quick start
 
+Add the web starter:
+
 ```xml
 <dependency>
   <groupId>io.github.soheilqalamkari</groupId>
   <artifactId>a2a-spring-boot-starter-web</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -99,23 +83,15 @@ a2a:
     push-notifications-enabled: false
 ```
 
-The starter uses in-memory task and queue implementations by default. Replace
-the SDK `TaskStore`, `TaskStateProvider`, `QueueManager`,
-`PushNotificationConfigStore`, or `PushNotificationSender` with Spring beans
-when an application needs custom storage or delivery. Push notifications stay
-disabled by default. Enabling the property also requires an application-provided
-`PushNotificationSender`; startup fails if delivery is enabled without one.
+The starter uses in-memory task and queue implementations by default. Replace the SDK `TaskStore`, `TaskStateProvider`, `QueueManager`, `PushNotificationConfigStore`, or `PushNotificationSender` with Spring beans when an application needs custom storage or delivery. Push notifications stay disabled by default. Enabling the property also requires an application-provided `PushNotificationSender`; startup fails if delivery is enabled without one.
 
 ## Build
 
-Requires Java 17+ and Maven 3.9+. Release `0.2.0` is available from Maven Central; no local build or repository setup is required for consumers.
+Requires Java 17+ and Maven 3.9+. Release 0.3.0 is available from Maven Central; consumers do not need a local build or repository setup.
 
 ## Project direction
 
-See the [release roadmap](docs/release-roadmap.md) for milestone scope and
-release gates. The first stable release targets Spring MVC with JSON-RPC and
-SSE; WebFlux, additional transports, and Spring AI are later, separate
-increments.
+See the [release roadmap](docs/release-roadmap.md) for milestone scope and release gates. Version 0.3.0 adds the optional JPA, Spring Security, and observability modules. The 1.0.0 milestone targets a stable Spring MVC integration; WebFlux, additional transports, and Spring AI remain separate future work.
 
 ## Project status and relationship to A2A Java
 
